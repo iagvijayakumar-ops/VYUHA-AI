@@ -93,6 +93,16 @@ db.exec(`
   );
 `);
 
+// Lightweight schema migration for existing SQLite databases
+const jobColumns = db.prepare('PRAGMA table_info(jobs)').all() as Array<{ name: string }>;
+const jobColNames = new Set(jobColumns.map((c) => c.name));
+if (!jobColNames.has('study_plan_json')) {
+  db.exec('ALTER TABLE jobs ADD COLUMN study_plan_json TEXT');
+}
+if (!jobColNames.has('draft_revision_snapshot_json')) {
+  db.exec('ALTER TABLE jobs ADD COLUMN draft_revision_snapshot_json TEXT');
+}
+
 export interface DocumentRow {
   document_id: string;
   filename: string;

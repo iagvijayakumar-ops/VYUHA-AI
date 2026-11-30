@@ -16,11 +16,11 @@ import streamlit as st
 BACKEND_URL = os.getenv("BACKEND_API_URL", "http://127.0.0.1:8000")
 
 st.set_page_config(
-    page_title="ScholarGraph Multi-Agent RAG Studio",
+    page_title="VYUHA-AI Multi-Agent RAG Studio",
     layout="wide",
 )
 
-st.title("ScholarGraph — Multi-Agent Study Material & Quiz Generator with RAG")
+st.title("VYUHA-AI — Multi-Agent Study Material & Quiz Generator with RAG")
 st.caption("CrewAI Agent Collaboration · LangGraph State Routing · Separate-Process A2A Specialist · ChromaDB RAG · Teacher Approval Gate · n8n Email Automation")
 
 tab_dashboard, tab_upload, tab_generate, tab_practice, tab_teacher = st.tabs([

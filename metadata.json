@@ -1,5 +1,5 @@
 {
-  "name": "ScholarGraph Multi-Agent RAG Studio",
+  "name": "VYUHA-AI Multi-Agent RAG Studio",
   "description": "Multi-Agent Study Material and Quiz Generator with RAG, LangGraph State Routing, CrewAI Agents, Separate-Process A2A Specialist Service, Teacher Approval Gate, and n8n Workflow Automation.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

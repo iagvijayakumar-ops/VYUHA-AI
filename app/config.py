@@ -40,7 +40,7 @@ class AppConfig(BaseModel):
     smtp_port: int = int(os.getenv("SMTP_PORT", "587"))
     smtp_username: str = os.getenv("SMTP_USERNAME", "")
     smtp_password: str = os.getenv("SMTP_PASSWORD", "")
-    smtp_from_email: str = os.getenv("SMTP_FROM_EMAIL", "scholargraph-noreply@university.edu")
+    smtp_from_email: str = os.getenv("SMTP_FROM_EMAIL", "vyuha-ai-noreply@university.edu")
     test_inbox_email: str = os.getenv("TEST_INBOX_EMAIL", "student-test-inbox@university.edu")
 
     database_url: str = os.getenv("DATABASE_URL", "sqlite:///./data/app.db")

@@ -19,7 +19,10 @@ import {
   invokeA2ASpecialist,
   setSimulateA2AUnavailable,
 } from '../src/server/a2a_client.ts';
-import { executeStudyWorkflowGraph } from '../src/server/workflow.ts';
+import {
+  askGroundedConceptTutor,
+  executeStudyWorkflowGraph,
+} from '../src/server/workflow.ts';
 
 async function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
@@ -27,7 +30,7 @@ async function sleep(ms: number) {
 
 async function runTests() {
   console.log('======================================================================');
-  console.log('ScholarGraph Multi-Agent RAG Studio — Automated Test Suite Execution');
+  console.log('VYUHA-AI Multi-Agent RAG Studio — Automated Test Suite Execution');
   console.log('======================================================================\n');
 
   let passed = 0;
@@ -257,6 +260,22 @@ async function runTests() {
     });
     assert.equal(job.teacher_decision, 'pending');
     assert.equal(job.email_status.status, 'not_sent');
+    assert.ok(job.study_plan && job.study_plan.flashcards.length >= 4, 'Optional Agent 4 Study Planner should build flashcards');
+    assert.equal(job.study_plan?.spaced_repetition_schedule.length, 3);
+  });
+
+  await test('Grounded Socratic Concept Tutor cites sources for supported topics and refuses missing evidence', async () => {
+    const supported = await askGroundedConceptTutor({
+      question: "Explain Thompson's Construction for regular expressions.",
+    });
+    assert.equal(supported.grounded, true);
+    assert.ok(supported.citations.length >= 1);
+
+    const unsupported = await askGroundedConceptTutor({
+      question: 'What is the exact internal assessment grace-mark policy?',
+    });
+    assert.equal(unsupported.grounded, false);
+    assert.equal(unsupported.retrieved_passages.length, 0);
   });
 
   if (spawnedA2A) {

@@ -1,8 +1,30 @@
 @import "tailwindcss";
 
 @layer base {
+  :root {
+    --washi: #F7F5F0;
+    --ivory: #FDFCF9;
+    --sand: #EFECE6;
+    --stone: #E2DDD5;
+    --sumi: #23211E;
+    --graphite: #5C574F;
+    --pebble: #8A8378;
+    --sage: #5B7065;
+    --clay: #A35D43;
+    --ochre: #A67C37;
+    --rust: #9E4239;
+  }
+
   body {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--washi);
+    color: var(--sumi);
+    line-height: 1.65;
+  }
+
+  h1, h2, .font-editorial {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    text-wrap: balance;
   }
 
   code, pre, .font-mono {
@@ -13,4 +35,11 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

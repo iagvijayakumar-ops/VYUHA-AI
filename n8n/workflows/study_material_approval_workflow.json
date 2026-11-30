@@ -110,7 +110,7 @@
     },
     {
       "parameters": {
-        "fromEmail": "={{ $env.SMTP_FROM_EMAIL || 'scholargraph-noreply@university.edu' }}",
+        "fromEmail": "={{ $env.SMTP_FROM_EMAIL || 'vyuha-ai-noreply@university.edu' }}",
         "toEmail": "={{ $env.TEST_INBOX_EMAIL || 'student-test-inbox@university.edu' }}",
         "subject": "=[Teacher-Approved Study Package] {{ $json.approved_package.content_analysis.course }} — {{ $json.approved_package.content_analysis.requested_topic }}",
         "text": "={{ $json.email_status.preview_body }}",

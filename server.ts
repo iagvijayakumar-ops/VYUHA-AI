@@ -19,6 +19,7 @@ import {
   setSimulateA2AUnavailable,
 } from './src/server/a2a_client.ts';
 import {
+  askGroundedConceptTutor,
   executeStudyWorkflowGraph,
   GenerationSettings,
   StudyState,
@@ -67,6 +68,10 @@ function hydrateJobRow(row: Record<string, unknown>): StudyState {
     quiz_package: row.quiz_package_json ? JSON.parse(String(row.quiz_package_json)) : null,
     reviewer_result: row.reviewer_result_json
       ? JSON.parse(String(row.reviewer_result_json))
+      : null,
+    study_plan: row.study_plan_json ? JSON.parse(String(row.study_plan_json)) : null,
+    draft_revision_snapshot: row.draft_revision_snapshot_json
+      ? JSON.parse(String(row.draft_revision_snapshot_json))
       : null,
     revision_count: Number(row.revision_count || 0),
     workflow_status: row.workflow_status as StudyState['workflow_status'],
@@ -132,7 +137,7 @@ async function sendApprovedEmailIfPermitted(
   }
 
   const recipient =
-    recipientOverride || process.env.TEST_INBOX_EMAIL || 'iagvijayakumar@gmail.com';
+    recipientOverride || process.env.TEST_INBOX_EMAIL || 'test-inbox@course-demo.edu';
   const subject = `[Teacher-Approved Study Package] ${job.course_name} — ${job.requested_topic}`;
   const notesCount = job.approved_package.content_analysis?.notes.length || 0;
   const quizCount = job.approved_package.quiz_package?.questions.length || 0;
@@ -166,7 +171,7 @@ async function sendApprovedEmailIfPermitted(
   const smtpUser = process.env.SMTP_USERNAME;
   const smtpPass = process.env.SMTP_PASSWORD;
 
-  let messageId = `<msg-${job.job_id}-${Date.now()}@scholargraph.local>`;
+  let messageId = `<msg-${job.job_id}-${Date.now()}@vyuha-ai.local>`;
   let usedLiveSmtp = false;
 
   if (smtpHost && smtpHost !== 'smtp.example.com' && smtpUser && smtpPass) {
@@ -270,7 +275,7 @@ async function startServer() {
     const jobCount = (db.prepare('SELECT COUNT(*) as cnt FROM jobs').get() as { cnt: number }).cnt;
     res.json({
       status: 'healthy',
-      service: 'ScholarGraph Multi-Agent RAG Backend',
+      service: 'VYUHA-AI Multi-Agent RAG Backend',
       main_app_pid: process.pid,
       documents_indexed: docCount,
       chunks_indexed: chunkCount,
@@ -329,7 +334,7 @@ async function startServer() {
       },
       email_service: {
         status: smtpConfigured ? 'smtp_configured' : 'local_spool_mode',
-        recipient_inbox: process.env.TEST_INBOX_EMAIL || 'iagvijayakumar@gmail.com',
+        recipient_inbox: process.env.TEST_INBOX_EMAIL || 'test-inbox@course-demo.edu',
         note: smtpConfigured
           ? 'Live SMTP transport configured'
           : 'SMTP credentials not set in .env; using local test inbox spool with explicit sent vs received_verified tracking',
@@ -350,6 +355,61 @@ async function startServer() {
       simulate_unavailable: getSimulateA2AUnavailable(),
       a2a_specialist: a2aHealth,
     });
+  });
+
+  // Live RAG Retrieval Diagnostics Playground
+  apiRouter.post('/rag/query', (req, res) => {
+    const { query, top_k, similarity_threshold } = req.body as {
+      query?: string;
+      top_k?: number;
+      similarity_threshold?: number;
+    };
+    const q = (query || '').trim();
+    if (!q) {
+      res.status(400).json({ error: 'Retrieval query cannot be empty.' });
+      return;
+    }
+    const threshold =
+      typeof similarity_threshold === 'number'
+        ? similarity_threshold
+        : Number(process.env.SIMILARITY_THRESHOLD || 0.35);
+    const passages = retrieveRelevantPassages(q, {
+      topK: top_k || 5,
+      similarityThreshold: threshold,
+    });
+    res.json({
+      query: q,
+      similarity_threshold: threshold,
+      passages,
+      missing_evidence: passages.length === 0,
+      message:
+        passages.length === 0
+          ? 'No indexed course passages met the similarity threshold. The system refuses to fabricate facts.'
+          : `Retrieved ${passages.length} verifiable passage(s) above threshold ${threshold.toFixed(2)}.`,
+    });
+  });
+
+  // Grounded Socratic Concept Tutor (RAG + Gemini 4 Hydrogen)
+  apiRouter.post('/study/ask', async (req, res) => {
+    try {
+      const { question, document_ids } = req.body as {
+        question?: string;
+        document_ids?: string[];
+      };
+      if (!question || !question.trim()) {
+        res.status(400).json({ error: 'Please enter a concept question to ask.' });
+        return;
+      }
+      const result = await askGroundedConceptTutor({
+        question: question.trim(),
+        document_ids,
+      });
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Grounded tutor query failed',
+      });
+    }
   });
 
   // 3. GET /documents
@@ -917,7 +977,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[ScholarGraph Main Server PID ${process.pid}] Running on http://0.0.0.0:${PORT}`);
+    console.log(`[VYUHA-AI Main Server PID ${process.pid}] Running on http://0.0.0.0:${PORT}`);
   });
 }
 

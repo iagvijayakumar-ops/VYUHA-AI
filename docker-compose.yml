@@ -1,7 +1,7 @@
 services:
   a2a_specialist:
     build: .
-    container_name: scholargraph_a2a_specialist
+    container_name: vyuha-ai_a2a_specialist
     command: uvicorn specialist_service.server:app --host 0.0.0.0 --port 9000
     ports:
       - "9000:9000"
@@ -16,7 +16,7 @@ services:
 
   backend_api:
     build: .
-    container_name: scholargraph_backend_api
+    container_name: vyuha-ai_backend_api
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000
     ports:
       - "8000:8000"
@@ -28,7 +28,7 @@ services:
       - A2A_SPECIALIST_URL=http://a2a_specialist:9000
       - LLM_BASE_URL=http://host.docker.internal:11434
     volumes:
-      - scholargraph_data:/workspace/data
+      - vyuha-ai_data:/workspace/data
     depends_on:
       a2a_specialist:
         condition: service_healthy
@@ -40,7 +40,7 @@ services:
 
   streamlit_ui:
     build: .
-    container_name: scholargraph_streamlit_ui
+    container_name: vyuha-ai_streamlit_ui
     command: streamlit run app/ui/streamlit_app.py --server.port 8501 --server.address 0.0.0.0
     ports:
       - "8501:8501"
@@ -51,4 +51,4 @@ services:
         condition: service_healthy
 
 volumes:
-  scholargraph_data:
+  vyuha-ai_data:

@@ -1,4 +1,4 @@
-# Architecture Overview — ScholarGraph Multi-Agent RAG Studio
+# Architecture Overview — VYUHA-AI Multi-Agent RAG Studio
 
 ## 1. System Topology & Mandatory Technology Integration
 

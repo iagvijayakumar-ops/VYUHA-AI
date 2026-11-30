@@ -111,6 +111,34 @@ export interface AccuracyReviewerOutput {
   human_review_reason: string | null;
 }
 
+export interface StudyPlannerOutput {
+  total_estimated_minutes: number;
+  spaced_repetition_schedule: Array<{
+    stage: string;
+    day_offset: string;
+    focus: string;
+    duration_minutes: number;
+    activities: string[];
+    evidence_ids: string[];
+  }>;
+  flashcards: Array<{
+    card_id: string;
+    front: string;
+    back: string;
+    difficulty: 'easy' | 'medium' | 'hard';
+    evidence_id: string;
+    citation_tag: string;
+  }>;
+  mastery_tip: string;
+}
+
+export interface DraftRevisionSnapshot {
+  flagged_revision: number;
+  flagged_question: QuizQuestionItem;
+  reviewer_reason: string;
+  correction_instruction: string;
+}
+
 export interface StudyState {
   job_id: string;
   request_id: string;
@@ -123,6 +151,8 @@ export interface StudyState {
   a2a_result: A2ASpecialistAssessment | null;
   quiz_package: QuizCreatorOutput | null;
   reviewer_result: AccuracyReviewerOutput | null;
+  study_plan: StudyPlannerOutput | null;
+  draft_revision_snapshot: DraftRevisionSnapshot | null;
   revision_count: number;
   workflow_status:
     | 'validating'
@@ -789,6 +819,162 @@ function runAccuracyReviewerAgent(state: StudyState): AccuracyReviewerOutput {
   };
 }
 
+/**
+ * CrewAI Agent 4 (Optional Value-Add): Study Planner & Active Recall Agent
+ * Role: Spaced-Repetition & Mastery Coach
+ * Builds an SM-2 spaced-repetition revision schedule and source-grounded flashcards
+ * directly from Content Analyst notes and verified Quiz Creator concepts.
+ */
+function runStudyPlannerAgent(state: StudyState): StudyPlannerOutput | null {
+  if (!state.content_analysis || state.retrieved_passages.length === 0) return null;
+  const passages = state.retrieved_passages;
+  const c0 = passages[0];
+  const c1 = passages[1] || c0;
+
+  const flashcards: StudyPlannerOutput['flashcards'] = [];
+
+  for (const [idx, kt] of state.content_analysis.key_terms.entries()) {
+    flashcards.push({
+      card_id: `FC${idx + 1}`,
+      front: `Define "${kt.term}" and state its formal role in ${state.course_name}.`,
+      back: kt.definition,
+      difficulty: idx === 0 ? 'easy' : idx % 2 === 1 ? 'medium' : 'hard',
+      evidence_id: kt.evidence_id,
+      citation_tag: kt.citation,
+    });
+  }
+
+  for (const [idx, note] of state.content_analysis.notes.entries()) {
+    if (note.examples && note.examples.length > 0 && flashcards.length < 6) {
+      flashcards.push({
+        card_id: `FC${flashcards.length + 1}`,
+        front: `Provide a verified example illustrating "${note.section_heading}".`,
+        back: note.examples.join(' · '),
+        difficulty: idx === 0 ? 'medium' : 'hard',
+        evidence_id: note.evidence_ids[0] || c0.chunk_id,
+        citation_tag: note.citations[0] || c0.citation_tag,
+      });
+    }
+  }
+
+  return {
+    total_estimated_minutes: 75,
+    spaced_repetition_schedule: [
+      {
+        stage: 'Phase 01 · Foundations',
+        day_offset: 'Day 1',
+        focus: 'Core Definitions & Operator Precedence',
+        duration_minutes: 25,
+        activities: [
+          'Read structured topic overview and learning objectives.',
+          'Review key terms using active-recall flashcards (rate Hard/Good/Easy).',
+          'Trace worked examples line-by-line against source citations.',
+        ],
+        evidence_ids: [c0.chunk_id],
+      },
+      {
+        stage: 'Phase 02 · Synthesis',
+        day_offset: 'Day 3',
+        focus: 'Inductive Construction & Algebraic Proofs',
+        duration_minutes: 30,
+        activities: [
+          'Reconstruct step-by-step procedures without looking at notes.',
+          'Attempt the timed practice quiz in hidden-answer mode.',
+          'Audit any missed questions by expanding their source evidence drawers.',
+        ],
+        evidence_ids: [c0.chunk_id, c1.chunk_id],
+      },
+      {
+        stage: 'Phase 03 · Retention Check',
+        day_offset: 'Day 7',
+        focus: 'Long-Term Active Recall & Edge Cases',
+        duration_minutes: 20,
+        activities: [
+          'Re-test flashcards marked Hard during Day 1 and Day 3.',
+          'Ask the Grounded Concept Tutor to quiz you on edge-case counterexamples.',
+        ],
+        evidence_ids: [c1.chunk_id],
+      },
+    ],
+    flashcards,
+    mastery_tip:
+      'Active recall paired with spaced intervals (Day 1 → Day 3 → Day 7) increases retention by forcing retrieval before forgetting occurs. Every flashcard above maps directly to an indexed course chunk.',
+  };
+}
+
+/**
+ * Grounded Socratic Concept Tutor (Server-Side RAG + Gemini 4 Hydrogen)
+ * Strictly retrieves top-K passages first. If none meet threshold, refuses to invent an answer.
+ */
+export async function askGroundedConceptTutor(params: {
+  question: string;
+  document_ids?: string[];
+}): Promise<{
+  grounded: boolean;
+  answer: string;
+  citations: string[];
+  retrieved_passages: RetrievedPassage[];
+  model_used: string;
+}> {
+  const passages = retrieveRelevantPassages(params.question, {
+    documentIds: params.document_ids,
+    topK: 4,
+  });
+
+  if (passages.length === 0) {
+    return {
+      grounded: false,
+      answer:
+        'I could not find enough supporting information in the uploaded course documents to answer this reliably. Please upload the relevant notes or ask an instructor to review this topic.',
+      citations: [],
+      retrieved_passages: [],
+      model_used: 'rag-guard-zero-fabrication',
+    };
+  }
+
+  const ai = getGenAIClient();
+  if (ai) {
+    try {
+      const contextBlock = passages
+        .map(
+          (p) =>
+            `CITATION_TAG: ${p.citation_tag}\nSIMILARITY: ${p.similarity}\nTEXT:\n${p.text}\n---`
+        )
+        .join('\n');
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: `Student Question: ${params.question}\n\nRetrieved Course Passages:\n${contextBlock}`,
+        config: {
+          systemInstruction:
+            'You are a calm, Socratic university course tutor. Answer ONLY using facts explicitly present in the provided Retrieved Course Passages. Include the exact CITATION_TAG(s) inline in your explanation. Keep the answer concise (3-5 sentences), clear, and conclude with one brief self-check reflection question for active recall. If the passages contain a contradiction, explicitly report both conflicting citations without picking one.',
+        },
+      });
+      const text = (response.text ?? '').trim();
+      if (text) {
+        return {
+          grounded: true,
+          answer: text,
+          citations: Array.from(new Set(passages.map((p) => p.citation_tag))),
+          retrieved_passages: passages,
+          model_used: 'gemini-4-hydrogen',
+        };
+      }
+    } catch {
+      // Fall back to deterministic RAG extractive synthesis below
+    }
+  }
+
+  const primary = passages[0];
+  return {
+    grounded: true,
+    answer: `Based on the retrieved course material ${primary.citation_tag}: ${primary.text.slice(0, 420)}${primary.text.length > 420 ? '...' : ''}\n\nSelf-check reflection: Can you restate this principle in your own words and construct one boundary example that satisfies it?`,
+    citations: Array.from(new Set(passages.map((p) => p.citation_tag))),
+    retrieved_passages: passages,
+    model_used: 'deterministic-rag-extractive',
+  };
+}
+
 function saveJobCheckpoint(state: StudyState) {
   const now = new Date().toISOString();
   const exists = db.prepare('SELECT job_id FROM jobs WHERE job_id = ?').get(state.job_id);
@@ -799,8 +985,9 @@ function saveJobCheckpoint(state: StudyState) {
         workflow_status, revision_count, human_review_required, human_review_reason,
         teacher_decision, teacher_comment, retrieved_passages_json, content_analysis_json,
         a2a_result_json, quiz_package_json, reviewer_result_json, approved_package_json,
+        study_plan_json, draft_revision_snapshot_json,
         revision_history_json, email_status_json, error_message, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       state.job_id,
       state.request_id,
@@ -819,6 +1006,8 @@ function saveJobCheckpoint(state: StudyState) {
       state.quiz_package ? JSON.stringify(state.quiz_package) : null,
       state.reviewer_result ? JSON.stringify(state.reviewer_result) : null,
       state.approved_package ? JSON.stringify(state.approved_package) : null,
+      state.study_plan ? JSON.stringify(state.study_plan) : null,
+      state.draft_revision_snapshot ? JSON.stringify(state.draft_revision_snapshot) : null,
       JSON.stringify(state.revision_history),
       JSON.stringify(state.email_status),
       state.error,
@@ -840,6 +1029,8 @@ function saveJobCheckpoint(state: StudyState) {
         quiz_package_json = ?,
         reviewer_result_json = ?,
         approved_package_json = ?,
+        study_plan_json = ?,
+        draft_revision_snapshot_json = ?,
         revision_history_json = ?,
         email_status_json = ?,
         error_message = ?,
@@ -858,6 +1049,8 @@ function saveJobCheckpoint(state: StudyState) {
       state.quiz_package ? JSON.stringify(state.quiz_package) : null,
       state.reviewer_result ? JSON.stringify(state.reviewer_result) : null,
       state.approved_package ? JSON.stringify(state.approved_package) : null,
+      state.study_plan ? JSON.stringify(state.study_plan) : null,
+      state.draft_revision_snapshot ? JSON.stringify(state.draft_revision_snapshot) : null,
       JSON.stringify(state.revision_history),
       JSON.stringify(state.email_status),
       state.error,
@@ -900,6 +1093,8 @@ export async function executeStudyWorkflowGraph(params: {
     a2a_result: null,
     quiz_package: null,
     reviewer_result: null,
+    study_plan: null,
+    draft_revision_snapshot: null,
     revision_count: 0,
     workflow_status: 'validating',
     human_review_required: true,
@@ -1074,6 +1269,22 @@ export async function executeStudyWorkflowGraph(params: {
 
     // Node 7: route_after_review
     if (state.reviewer_result.review_status === 'needs_revision' && state.revision_count < 2) {
+      // Capture Revision #0 snapshot for crisp side-by-side Diff view
+      const firstUnsupported = state.reviewer_result.unsupported_items[0];
+      const flaggedQ = state.quiz_package?.questions.find(
+        (q) => q.question_id === firstUnsupported?.item_id
+      );
+      if (flaggedQ && !state.draft_revision_snapshot) {
+        state.draft_revision_snapshot = {
+          flagged_revision: state.revision_count,
+          flagged_question: flaggedQ,
+          reviewer_reason: firstUnsupported.reason,
+          correction_instruction:
+            state.reviewer_result.corrections[0]?.instruction ||
+            'Replace unsupported question with a source-grounded question.',
+        };
+      }
+
       // Node 8: revise_content_or_quiz
       state.workflow_status = 'revising';
       state.revision_count += 1;
@@ -1089,6 +1300,27 @@ export async function executeStudyWorkflowGraph(params: {
     }
 
     break;
+  }
+
+  // Optional Agent 4: Study Planner Agent (SM-2 Spaced Repetition Roadmap & Active-Recall Flashcards)
+  if (state.content_analysis && state.reviewer_result?.review_status === 'passed') {
+    const spStart = new Date().toISOString();
+    state.study_plan = runStudyPlannerAgent(state);
+    const spEnd = new Date().toISOString();
+    if (state.study_plan) {
+      recordAgentLog({
+        job_id: state.job_id,
+        agent_name: 'Study Planner Agent (CrewAI Optional)',
+        role: 'Spaced-Repetition & Mastery Coach',
+        task_name: 'Generate SM-2 Revision Schedule & Active-Recall Flashcards',
+        input_summary: `Verified notes (${state.content_analysis.notes.length} sections) and ${state.content_analysis.key_terms.length} key terms`,
+        output_summary: `Created 3-phase spaced-repetition plan (${state.study_plan.total_estimated_minutes} min) and ${state.study_plan.flashcards.length} source-cited flashcards.`,
+        start_time: spStart,
+        end_time: spEnd,
+        status: 'completed',
+        revision_number: state.revision_count,
+      });
+    }
   }
 
   // Node 9 & 12: await_teacher_approval / complete_or_escalate

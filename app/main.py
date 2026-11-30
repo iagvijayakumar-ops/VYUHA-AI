@@ -12,7 +12,7 @@ from app.config import settings
 from app.models.schemas import TeacherDecisionRequest
 
 app = FastAPI(
-    title="ScholarGraph Multi-Agent RAG Backend API",
+    title="VYUHA-AI Multi-Agent RAG Backend API",
     version="1.0.0",
     description="CrewAI + LangGraph + Separate-Process A2A Specialist + ChromaDB RAG + Teacher Approval Gate",
 )
@@ -23,7 +23,7 @@ app = FastAPI(
 async def get_health():
     return {
         "status": "healthy",
-        "service": "ScholarGraph Multi-Agent RAG Backend",
+        "service": "VYUHA-AI Multi-Agent RAG Backend",
         "main_app_pid": os.getpid(),
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }

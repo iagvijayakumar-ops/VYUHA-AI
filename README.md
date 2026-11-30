@@ -1,4 +1,4 @@
-# ScholarGraph — Multi-Agent Study Material & Quiz Generator with RAG
+# VYUHA-AI — Multi-Agent Study Material & Quiz Generator with RAG
 
 > **Assignment 2 — Multi-Agent Systems with RAG**  
 > **Problem Statement:** Study Material and Quiz Generator with CrewAI Collaboration, LangGraph Workflow Routing & Shared State, Separate-Process A2A Specialist Service, ChromaDB RAG with Verifiable Citations, Human-in-the-Loop Teacher Approval Gate, and n8n Workflow Automation with Real Email Delivery & Receipt Verification.
@@ -6,7 +6,7 @@
 ---
 
 ## 1. Project Title & Problem Statement
-**ScholarGraph Multi-Agent RAG Studio** creates topic-wise study notes, definitions, step-by-step explanations, revision material, and interactive practice quizzes from uploaded course materials and a syllabus. Every factual note and quiz answer explanation is strictly grounded in retrieved document chunks with verifiable page or section citations, audited by an independent A2A specialist running in a separate OS process, reviewed by an Accuracy Reviewer agent, and gated by mandatory human **Teacher Approval** before n8n dispatches the final package via email.
+**VYUHA-AI Multi-Agent RAG Studio** creates topic-wise study notes, definitions, step-by-step explanations, revision material, and interactive practice quizzes from uploaded course materials and a syllabus. Every factual note and quiz answer explanation is strictly grounded in retrieved document chunks with verifiable page or section citations, audited by an independent A2A specialist running in a separate OS process, reviewed by an Accuracy Reviewer agent, and gated by mandatory human **Teacher Approval** before n8n dispatches the final package via email.
 
 ---
 
