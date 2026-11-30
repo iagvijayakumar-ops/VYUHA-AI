@@ -1,0 +1,208 @@
+{
+  "name": "Study Material Multi-Agent RAG Approval & Email Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "study-material-approved",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "1a0b2c3d-0001-4000-8000-000000000001",
+      "name": "1. Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300],
+      "webhookId": "study-material-approved-webhook"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.APP_BACKEND_URL || 'http://127.0.0.1:8000' }}/api/automation/n8n/start",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-Webhook-Secret",
+              "value": "={{ $env.N8N_WEBHOOK_SECRET || 'PLACEHOLDER_CONFIGURE_IN_N8N_ENV' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"job_id\": \"{{ $json.body.job_id || '' }}\",\n  \"course_name\": \"{{ $json.body.course_name || 'CS304: Theory of Computation' }}\",\n  \"requested_topic\": \"{{ $json.body.requested_topic || 'Unit 2 — Regular Expressions' }}\"\n}",
+        "options": {}
+      },
+      "id": "1a0b2c3d-0002-4000-8000-000000000002",
+      "name": "2. HTTP Request - Start or Retrieve Job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.APP_BACKEND_URL || 'http://127.0.0.1:8000' }}/api/automation/n8n/approved-result",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-Webhook-Secret",
+              "value": "={{ $env.N8N_WEBHOOK_SECRET || 'PLACEHOLDER_CONFIGURE_IN_N8N_ENV' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"job_id\": \"{{ $json.job.job_id }}\",\n  \"recipient_email\": \"{{ $env.TEST_INBOX_EMAIL || 'student-test-inbox@university.edu' }}\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "1a0b2c3d-0003-4000-8000-000000000003",
+      "name": "3. Log Result & Query Authoritative Approval Gate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [760, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "approval-check-condition",
+              "leftValue": "={{ $json.approved }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "teacher-decision-check",
+              "leftValue": "={{ $json.teacher_decision }}",
+              "rightValue": "approved",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1a0b2c3d-0004-4000-8000-000000000004",
+      "name": "4. Authoritative Teacher Approval Gate",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1040, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.SMTP_FROM_EMAIL || 'scholargraph-noreply@university.edu' }}",
+        "toEmail": "={{ $env.TEST_INBOX_EMAIL || 'student-test-inbox@university.edu' }}",
+        "subject": "=[Teacher-Approved Study Package] {{ $json.approved_package.content_analysis.course }} — {{ $json.approved_package.content_analysis.requested_topic }}",
+        "text": "={{ $json.email_status.preview_body }}",
+        "options": {}
+      },
+      "id": "1a0b2c3d-0005-4000-8000-000000000005",
+      "name": "5. Send Approved Study Package Email (SMTP)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1320, 180],
+      "credentials": {
+        "smtp": {
+          "id": "SMTP_CREDENTIAL_PLACEHOLDER",
+          "name": "University Test Inbox SMTP Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.APP_BACKEND_URL || 'http://127.0.0.1:8000' }}/api/automation/email/{{ $node['3. Log Result & Query Authoritative Approval Gate'].json.job_id }}",
+        "options": {}
+      },
+      "id": "1a0b2c3d-0006-4000-8000-000000000006",
+      "name": "6. Delivery vs Receipt Verification Check",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1580, 180]
+    }
+  ],
+  "connections": {
+    "1. Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "2. HTTP Request - Start or Retrieve Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. HTTP Request - Start or Retrieve Job": {
+      "main": [
+        [
+          {
+            "node": "3. Log Result & Query Authoritative Approval Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Log Result & Query Authoritative Approval Gate": {
+      "main": [
+        [
+          {
+            "node": "4. Authoritative Teacher Approval Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Authoritative Teacher Approval Gate": {
+      "main": [
+        [
+          {
+            "node": "5. Send Approved Study Package Email (SMTP)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5. Send Approved Study Package Email (SMTP)": {
+      "main": [
+        [
+          {
+            "node": "6. Delivery vs Receipt Verification Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

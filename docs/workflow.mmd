@@ -1,0 +1,46 @@
+flowchart TD
+    User([Student or Teacher Request]) --> Upload[Document Ingestion Pipeline<br/>PDF / DOCX / TXT / Markdown]
+    Upload --> Extract[Text & Metadata Extraction<br/>PDF page_number · Heading section_title]
+    Extract --> Chunk[Sentence & Heading-Aware Chunking]
+    Chunk --> Embed[Vector Embeddings<br/>SentenceTransformers / Local Vector Engine]
+    Embed --> Chroma[(ChromaDB Persistent Vector Store<br/>+ SQLite Metadata)]
+
+    User --> Validate[LangGraph Node 1:<br/>validate_request]
+    Validate --> Retrieve[LangGraph Node 2:<br/>retrieve_evidence]
+    Chroma -.->|Top-K Similarity >= 0.35| Retrieve
+
+    Retrieve -->|0 Chunks Found<br/>Missing Evidence| EscalateMissing[LangGraph Node 12:<br/>escalate_missing_evidence<br/>Refuse Fabrication & Request Upload]
+    Retrieve -->|Passages Retrieved| ContentAnalyst[LangGraph Node 3 · CrewAI Agent 1:<br/>Content Analyst Agent<br/>Topic Outline, Grounded Notes & Citations]
+
+    ContentAnalyst --> A2ACall[LangGraph Node 4:<br/>a2a_specialist_review<br/>JSON-RPC 2.0 HTTP Call]
+    subgraph SeparateProcess [Separate OS Process — Port 9000]
+        A2AServer[Course Evidence Specialist Service<br/>/.well-known/agent.json<br/>POST /a2a/tasks/send]
+    end
+    A2ACall <-->|Inter-Process A2A Protocol| A2AServer
+
+    A2ACall -->|A2A Timeout / Offline| EscalateA2A[Escalate A2A Service Unavailable<br/>Do Not Assume Specialist Approval]
+    A2ACall -->|A2A Response Received| QuizCreator[LangGraph Node 5 · CrewAI Agent 2:<br/>Quiz Creator Agent<br/>MCQs, Distractors, Explanations & Evidence IDs]
+
+    QuizCreator --> Reviewer[LangGraph Node 6 · CrewAI Agent 3:<br/>Accuracy Reviewer Agent<br/>Verify Citations, Answers & Contradictions]
+
+    Reviewer --> Router{LangGraph Node 7:<br/>route_after_review}
+    Router -->|needs_revision &<br/>revision_count < 2| Revise[LangGraph Node 8:<br/>revise_content_or_quiz<br/>Increment revision_count]
+    Revise --> QuizCreator
+
+    Router -->|Contradictory Documents<br/>Version A vs Version B| EscalateConflict[Escalate Contradiction<br/>Preserve Both Citations for Teacher]
+    Router -->|Max Retries Reached| EscalateRetries[Escalate Unresolved Claim<br/>human_review_required]
+    Router -->|review_status == passed| TeacherGate[LangGraph Node 9:<br/>await_teacher_approval<br/>Persistent SQLite Checkpoint]
+
+    EscalateMissing --> TeacherGate
+    EscalateA2A --> TeacherGate
+    EscalateConflict --> TeacherGate
+    EscalateRetries --> TeacherGate
+
+    TeacherGate -->|Teacher Rejects with Reason| Rejected[Package Marked Rejected<br/>Email Delivery Permanently Blocked]
+    TeacherGate -->|Teacher Edits Notes/Quiz| TeacherRevise[Save Draft Revision & Re-Verify]
+    TeacherRevise --> TeacherGate
+    TeacherGate -->|Teacher Approves with PIN| Finalize[LangGraph Node 10:<br/>finalize_approved_package]
+
+    Finalize --> N8nGate[LangGraph Node 11 · n8n Workflow:<br/>Webhook -> Log Result -> Authoritative Approval Gate]
+    N8nGate -->|Email Dispatched via SMTP| EmailSent[Email Status: sent<br/>Store Message-ID & Recipient]
+    EmailSent -->|Independent Inbox Check| EmailVerified[Email Status: received_verified<br/>Confirmed in Test Inbox]

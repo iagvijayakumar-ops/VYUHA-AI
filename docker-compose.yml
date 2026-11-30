@@ -1,0 +1,54 @@
+services:
+  a2a_specialist:
+    build: .
+    container_name: scholargraph_a2a_specialist
+    command: uvicorn specialist_service.server:app --host 0.0.0.0 --port 9000
+    ports:
+      - "9000:9000"
+    environment:
+      - A2A_SPECIALIST_HOST=0.0.0.0
+      - A2A_SPECIALIST_PORT=9000
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:9000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  backend_api:
+    build: .
+    container_name: scholargraph_backend_api
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env.example
+    environment:
+      - APP_HOST=0.0.0.0
+      - APP_PORT=8000
+      - A2A_SPECIALIST_URL=http://a2a_specialist:9000
+      - LLM_BASE_URL=http://host.docker.internal:11434
+    volumes:
+      - scholargraph_data:/workspace/data
+    depends_on:
+      a2a_specialist:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  streamlit_ui:
+    build: .
+    container_name: scholargraph_streamlit_ui
+    command: streamlit run app/ui/streamlit_app.py --server.port 8501 --server.address 0.0.0.0
+    ports:
+      - "8501:8501"
+    environment:
+      - BACKEND_API_URL=http://backend_api:8000
+    depends_on:
+      backend_api:
+        condition: service_healthy
+
+volumes:
+  scholargraph_data:
