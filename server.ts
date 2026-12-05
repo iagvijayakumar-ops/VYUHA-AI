@@ -241,11 +241,12 @@ async function startServer() {
   ensureSeparateA2AProcess();
   seedSampleDocumentsIfEmpty();
 
-  // Wait briefly for separate A2A process to bind port 9000, then seed 1 initial demo job if jobs table is empty
+  // Wait briefly for separate A2A process to bind port 9000, then seed initial demo jobs if jobs table is empty
   setTimeout(async () => {
     const jobCount = (db.prepare('SELECT COUNT(*) as cnt FROM jobs').get() as { cnt: number }).cnt;
     if (jobCount === 0) {
-      await executeStudyWorkflowGraph({
+      // Seed 1 pre-approved job so Student Dashboard immediately has an approved module & quiz to practice
+      const approvedSeed = await executeStudyWorkflowGraph({
         course_name: 'CS304: Theory of Computation',
         requested_topic: 'Unit 2 — Regular Expressions, Kleene Closure & Thompson Construction',
         generation_settings: {
@@ -259,6 +260,68 @@ async function startServer() {
         },
         document_ids: ['doc_syllabus_cs304', 'doc_notes_unit2_regex'],
       });
+
+      const now = new Date().toISOString();
+      const approvedPackage = {
+        content_analysis: approvedSeed.content_analysis,
+        quiz_package: approvedSeed.quiz_package,
+        reviewer_result: approvedSeed.reviewer_result,
+        approved_at: now,
+        approved_by: 'Faculty Reviewer (Seeded Approved Module)',
+      };
+      db.prepare(`
+        UPDATE jobs SET
+          workflow_status = 'approved',
+          human_review_required = 0,
+          teacher_decision = 'approved',
+          teacher_comment = 'Verified all RAG citations and algebraic proofs for student release.',
+          approved_package_json = ?,
+          updated_at = ?
+        WHERE job_id = ?
+      `).run(JSON.stringify(approvedPackage), now, approvedSeed.job_id);
+
+      // Seed 1 pending job awaiting teacher review so Teacher Dashboard has a pending review item
+      await executeStudyWorkflowGraph({
+        course_name: 'CS304: Theory of Computation',
+        requested_topic: 'Unit 3 — Pushdown Automata & Context-Free Grammars',
+        generation_settings: {
+          learning_level: 'undergraduate',
+          summary_length: 'standard',
+          num_questions: 5,
+          question_types: ['mcq'],
+          difficulty: 'mixed',
+          teacher_instructions: 'Focus on deterministic vs non-deterministic PDA transitions.',
+          demo_mode: 'normal',
+        },
+        document_ids: ['doc_syllabus_cs304', 'doc_notes_unit2_regex'],
+      });
+
+      // Seed baseline student quiz attempts for analytics
+      const attemptCount = (db.prepare('SELECT COUNT(*) as cnt FROM quiz_attempts').get() as { cnt: number }).cnt;
+      if (attemptCount === 0 && approvedSeed.quiz_package) {
+        const sampleAnswers: Record<string, string> = {};
+        approvedSeed.quiz_package.questions.forEach((q, idx) => {
+          sampleAnswers[q.question_id] = idx < 4 ? q.correct_answer : (q.options[1] || q.correct_answer);
+        });
+        db.prepare(`
+          INSERT INTO quiz_attempts (
+            attempt_id, job_id, student_email, student_name, course_name, topic,
+            score, total_questions, percentage, answers_json, completed_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          `att_seed_1`,
+          approvedSeed.job_id,
+          'student@vyuha.ai',
+          'Aarav Sharma',
+          approvedSeed.course_name,
+          approvedSeed.requested_topic,
+          4,
+          5,
+          80,
+          JSON.stringify(sampleAnswers),
+          new Date(Date.now() - 86400000).toISOString()
+        );
+      }
     }
   }, 900);
 
@@ -958,6 +1021,182 @@ async function startServer() {
   apiRouter.get('/automation/n8n/logs', (_req, res) => {
     const logs = db.prepare('SELECT * FROM n8n_logs ORDER BY rowid DESC LIMIT 50').all();
     res.json({ logs });
+  });
+
+  // 15. GET /student/approved-packages (Strictly returns ONLY teacher-approved packages for students)
+  apiRouter.get('/student/approved-packages', (_req, res) => {
+    const rows = db
+      .prepare(
+        "SELECT * FROM jobs WHERE teacher_decision = 'approved' AND workflow_status = 'approved' ORDER BY updated_at DESC"
+      )
+      .all() as Array<Record<string, unknown>>;
+    res.json({ packages: rows.map(hydrateJobRow) });
+  });
+
+  // 16. POST /student/quiz-attempts (Record a student's practice quiz submission and calculate score)
+  apiRouter.post('/student/quiz-attempts', (req, res) => {
+    try {
+      const { job_id, student_email, student_name, answers } = req.body as {
+        job_id?: string;
+        student_email?: string;
+        student_name?: string;
+        answers?: Record<string, string>;
+      };
+
+      if (!job_id || !answers) {
+        res.status(400).json({ error: 'job_id and answers map are required.' });
+        return;
+      }
+
+      const row = db
+        .prepare('SELECT * FROM jobs WHERE job_id = ?')
+        .get(job_id) as Record<string, unknown> | undefined;
+      if (!row) {
+        res.status(404).json({ error: `Assessment package ${job_id} not found.` });
+        return;
+      }
+
+      const job = hydrateJobRow(row);
+      const questions =
+        job.approved_package?.quiz_package?.questions || job.quiz_package?.questions || [];
+
+      if (questions.length === 0) {
+        res.status(400).json({ error: 'This package contains no quiz questions.' });
+        return;
+      }
+
+      let score = 0;
+      const detailedResults = questions.map((q) => {
+        const selected = answers[q.question_id] || '';
+        const isCorrect =
+          selected.trim().toLowerCase() === q.correct_answer.trim().toLowerCase();
+        if (isCorrect) score += 1;
+        return {
+          question_id: q.question_id,
+          question: q.question,
+          difficulty: q.difficulty,
+          selected_answer: selected,
+          correct_answer: q.correct_answer,
+          is_correct: isCorrect,
+          explanation: q.explanation,
+          citation_list: q.citation_list,
+        };
+      });
+
+      const totalQuestions = questions.length;
+      const percentage = Math.round((score / totalQuestions) * 100);
+      const attemptId = `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const completedAt = new Date().toISOString();
+
+      db.prepare(`
+        INSERT INTO quiz_attempts (
+          attempt_id, job_id, student_email, student_name, course_name, topic,
+          score, total_questions, percentage, answers_json, completed_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        attemptId,
+        job.job_id,
+        student_email || 'student@vyuha.ai',
+        student_name || 'Aarav Sharma',
+        job.course_name,
+        job.requested_topic,
+        score,
+        totalQuestions,
+        percentage,
+        JSON.stringify(answers),
+        completedAt
+      );
+
+      res.status(201).json({
+        attempt: {
+          attempt_id: attemptId,
+          job_id: job.job_id,
+          student_email: student_email || 'student@vyuha.ai',
+          student_name: student_name || 'Aarav Sharma',
+          course_name: job.course_name,
+          topic: job.requested_topic,
+          score,
+          total_questions: totalQuestions,
+          percentage,
+          answers,
+          detailed_results: detailedResults,
+          completed_at: completedAt,
+        },
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to submit quiz attempt.',
+      });
+    }
+  });
+
+  // 17. GET /student/quiz-attempts (List quiz attempts for student results & teacher analytics)
+  apiRouter.get('/student/quiz-attempts', (req, res) => {
+    const emailFilter = req.query.student_email ? String(req.query.student_email) : null;
+    const rows = emailFilter
+      ? (db
+          .prepare('SELECT * FROM quiz_attempts WHERE student_email = ? ORDER BY completed_at DESC')
+          .all(emailFilter) as Array<Record<string, unknown>>)
+      : (db
+          .prepare('SELECT * FROM quiz_attempts ORDER BY completed_at DESC')
+          .all() as Array<Record<string, unknown>>);
+
+    const attempts = rows.map((r) => ({
+      attempt_id: String(r.attempt_id),
+      job_id: String(r.job_id),
+      student_email: String(r.student_email),
+      student_name: String(r.student_name),
+      course_name: String(r.course_name),
+      topic: String(r.topic),
+      score: Number(r.score),
+      total_questions: Number(r.total_questions),
+      percentage: Number(r.percentage),
+      answers: JSON.parse(String(r.answers_json || '{}')),
+      completed_at: String(r.completed_at),
+    }));
+
+    res.json({ attempts });
+  });
+
+  // 18. GET /teacher/analytics (Real aggregated analytics from SQLite jobs, documents & quiz_attempts)
+  apiRouter.get('/teacher/analytics', (_req, res) => {
+    const docsCount = (db.prepare('SELECT COUNT(*) as cnt FROM documents').get() as { cnt: number }).cnt;
+    const jobsRows = db.prepare('SELECT * FROM jobs ORDER BY created_at DESC').all() as Array<Record<string, unknown>>;
+    const jobs = jobsRows.map(hydrateJobRow);
+    const attemptsRows = db
+      .prepare('SELECT * FROM quiz_attempts ORDER BY completed_at DESC')
+      .all() as Array<Record<string, unknown>>;
+
+    const approvedJobs = jobs.filter((j) => j.teacher_decision === 'approved');
+    const pendingJobs = jobs.filter((j) => j.teacher_decision === 'pending');
+
+    // Collect all approved questions for Question Bank
+    const questionBank = approvedJobs.flatMap((j) =>
+      (j.approved_package?.quiz_package?.questions || j.quiz_package?.questions || []).map((q) => ({
+        ...q,
+        job_id: j.job_id,
+        course_name: j.course_name,
+        requested_topic: j.requested_topic,
+        approved_at: j.approved_package?.approved_at || null,
+      }))
+    );
+
+    const avgScore =
+      attemptsRows.length > 0
+        ? Math.round(
+            attemptsRows.reduce((acc, r) => acc + Number(r.percentage || 0), 0) / attemptsRows.length
+          )
+        : 0;
+
+    res.json({
+      total_documents: docsCount,
+      total_jobs: jobs.length,
+      approved_packages_count: approvedJobs.length,
+      pending_approvals_count: pendingJobs.length,
+      total_quiz_attempts: attemptsRows.length,
+      average_quiz_score: avgScore,
+      approved_question_bank: questionBank,
+    });
   });
 
   app.use('/api', apiRouter);

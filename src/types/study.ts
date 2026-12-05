@@ -265,3 +265,55 @@ export interface ServiceHealthResponse {
     model: string;
   };
 }
+
+export interface QuizAttemptDetail {
+  question_id: string;
+  question: string;
+  difficulty: string;
+  selected_answer: string;
+  correct_answer: string;
+  is_correct: boolean;
+  explanation: string;
+  citation_list: string[];
+}
+
+export interface QuizAttemptItem {
+  attempt_id: string;
+  job_id: string;
+  student_email: string;
+  student_name: string;
+  course_name: string;
+  topic: string;
+  score: number;
+  total_questions: number;
+  percentage: number;
+  answers: Record<string, string>;
+  detailed_results?: QuizAttemptDetail[];
+  completed_at: string;
+}
+
+export interface TeacherAnalyticsResponse {
+  total_documents: number;
+  total_jobs: number;
+  approved_packages_count: number;
+  pending_approvals_count: number;
+  total_quiz_attempts: number;
+  average_quiz_score: number;
+  approved_question_bank: Array<
+    QuizQuestionItem & {
+      job_id: string;
+      course_name: string;
+      requested_topic: string;
+      approved_at: string | null;
+    }
+  >;
+}
+
+export interface DemoUserSession {
+  role: 'teacher' | 'student';
+  email: string;
+  name: string;
+  department: string;
+  loggedInAt: string;
+}
+

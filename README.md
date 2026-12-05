@@ -1,203 +1,241 @@
-# VYUHA-AI — Multi-Agent Study Material & Quiz Generator with RAG
+# VYUHA-AI
+### Intelligent Academic Learning and Assessment Platform
 
-> **Assignment 2 — Multi-Agent Systems with RAG**  
-> **Problem Statement:** Study Material and Quiz Generator with CrewAI Collaboration, LangGraph Workflow Routing & Shared State, Separate-Process A2A Specialist Service, ChromaDB RAG with Verifiable Citations, Human-in-the-Loop Teacher Approval Gate, and n8n Workflow Automation with Real Email Delivery & Receipt Verification.
-
----
-
-## 1. Project Title & Problem Statement
-**VYUHA-AI Multi-Agent RAG Studio** creates topic-wise study notes, definitions, step-by-step explanations, revision material, and interactive practice quizzes from uploaded course materials and a syllabus. Every factual note and quiz answer explanation is strictly grounded in retrieved document chunks with verifiable page or section citations, audited by an independent A2A specialist running in a separate OS process, reviewed by an Accuracy Reviewer agent, and gated by mandatory human **Teacher Approval** before n8n dispatches the final package via email.
+**Smarter Learning. Intelligent Assessment. Better Outcomes.**
 
 ---
 
-## 2. Key Features
-- **5-Tab Academic Workspace**:
-  1. **Dashboard**: Live inter-process health verification (Main Backend OS `PID` vs Separate-Process A2A Specialist OS `PID` on port `9000`), document/chunk counts, job queue metrics, and one-click triggers for all 6 required college demonstration scenarios.
-  2. **Upload & Manage Course Material**: Upload `PDF`, `DOCX`, `TXT`, and `Markdown` files or paste text directly. Preserves `page_number` for PDFs and `section_title` headings for Markdown/DOCX. Rejects empty, corrupted, or scanned image-only PDFs without OCR with actionable error messages.
-  3. **Generate Study Package**: Configure course name, unit/topic, learning level, summary length, question count, difficulty, and optional teacher instructions. Displays expandable `[Source: filename, page/section]` citations linked to the exact retrieved passages and the complete multi-agent execution audit trail.
-  4. **Quiz Practice**: Student practice mode where correct answers and cited explanations remain hidden until the attempt is submitted.
-  5. **Teacher Review & Approval**: PIN-authenticated (`TEACHER_REVIEW_PIN`) teacher console showing reviewer findings, conflicting source passages side-by-side, inline note editing, revision history, approval/rejection buttons, and the n8n Email Delivery vs Inbox Receipt Verification tracker (`sent` vs `received_verified`).
+## 1. Product Overview
+
+**VYUHA-AI** is an intelligent educational platform that uses multiple collaborating AI agents, retrieval-augmented generation (RAG), deterministic workflow orchestration, and evidence verification to help teachers create reliable academic assessments and help students learn more effectively.
+
+Built for college students, faculty, and higher-education institutions, VYUHA-AI bridges the trust gap between automated content generation and academic rigor. Every generated study section, definition, worked example, and assessment question is grounded in uploaded syllabus and course documents, cross-checked by an independent evidence specialist process, audited by an Accuracy Reviewer agent, and held at a faculty approval gate before reaching the student learning portal.
 
 ---
 
-## 3. Technology Stack
-| Requirement | Implementation in This Repository |
-| :--- | :--- |
-| **Agent Collaboration** | **CrewAI** (`app/agents/crew.py` & `src/server/workflow.ts`) — 3 distinct agents with separate roles, goals, backstories, and structured Pydantic outputs. |
-| **Workflow Routing & Shared State** | **LangGraph** (`app/workflow/graph.py` & `src/server/workflow.ts`) — 12-node explicit state machine (`StudyState`) with bounded retry loop (`max_retries = 2`) and SQLite checkpoints. |
-| **Separate-Process A2A Specialist** | **A2A-1.0 Protocol** (`specialist_service/server.py` & `specialist_service/a2a_server.ts`) — **Course Evidence Specialist** running on `http://127.0.0.1:9000` in its own OS process (`/.well-known/agent.json` & `POST /a2a/tasks/send`). |
-| **Workflow Automation** | **n8n** (`n8n/workflows/study_material_approval_workflow.json`) — Importable 6-node workflow with webhook authentication (`X-N8N-Webhook-Secret`), logging, authoritative backend approval gate, SMTP node, and receipt check. |
-| **Retrieval-Augmented Generation** | **ChromaDB + SentenceTransformers / Local Vector Engine** (`app/rag/pipeline.py` & `src/server/rag.ts`) — Heading/page-aware chunking, similarity threshold (`0.35`), and citation verification utility. |
-| **User Interface & Backend** | **Streamlit** (`app/ui/streamlit_app.py`) + **FastAPI** (`app/main.py`) for Python runtime, plus **Full-Stack Express + React Live Web Studio** (`server.ts` + `src/App.tsx`) running on port `3000`. |
-| **LLM & Embeddings** | Configurable local-first **Ollama (`llama3.1`)** + **SentenceTransformers (`all-MiniLM-L6-v2`)** or server-side **Gemini (`gemini-4-hydrogen`)**. |
-| **Persistence** | **SQLite WAL** (`./data/app.db`) + **Persistent ChromaDB** (`./data/chroma`). Survives server restarts. |
+## 2. Problem Statement
+
+Higher-education faculty and students face four persistent challenges when adopting AI tools for coursework and assessment:
+
+1. **Time-Consuming Question Paper Preparation**: Faculty spend hours manually drafting balanced multiple-choice questions, distractors, and step-by-step explanations from dense course readings.
+2. **Unverified AI Inaccuracies & Hallucinations**: General-purpose LLMs frequently blend unverified external claims into curriculum assessments or invent page numbers when source documents lack coverage.
+3. **Lack of Faculty Oversight Over Released Content**: Many AI learning tools expose raw, unreviewed outputs directly to students without a structured review, inline editing, or approval workflow.
+4. **Disconnected Student Assessment Feedback**: Students receive quiz scores without traceable references pointing back to the exact page or section heading in their course notes.
 
 ---
 
-## 4. Architecture Overview & Workflow Diagram
-See [`docs/architecture.md`](docs/architecture.md) and [`docs/workflow.mmd`](docs/workflow.mmd) for the full Mermaid diagram covering ingestion, LangGraph routing, CrewAI handoffs, separate-process A2A communication, teacher approval, and n8n email delivery.
+## 3. The VYUHA-AI Solution
+
+VYUHA-AI replaces fragile single-prompt generation with an audited, multi-agent RAG pipeline:
+
+- **Source-Grounded Vector Retrieval**: Documents (`PDF`, `DOCX`, `TXT`, `Markdown`) are indexed into ChromaDB with preserved `page_number` and `section_title` metadata. A strict similarity threshold (`0.35`) halts generation whenever source evidence is absent.
+- **Multi-Agent Collaboration & Self-Correction**: Specialized CrewAI agents—**Content Analyst**, **Quiz Creator**, **Accuracy Reviewer**, and **Study Planner**—collaborate over a 12-node **LangGraph** state machine. If the Accuracy Reviewer detects an unsupported claim or invalid citation, LangGraph automatically routes the item back for revision (up to 2 bounded retries).
+- **Separate-Process A2A Evidence Verification**: An independent **Course Evidence Specialist** service runs on port `9000` over the A2A JSON-RPC 2.0 protocol to verify topic support and flag cross-document contradictions without silently picking one version.
+- **Authoritative Teacher Approval Gate**: No study guide or quiz is visible to students—or dispatched via n8n email automation—until a faculty member approves it using a PIN-authenticated review gate.
+- **Role-Separated Teacher & Student Portals**: Teachers manage subjects, documents, quiz generation, AI review, question banks, and student analytics; students study released materials, practice quizzes, inspect cited explanations, and track mastery over time.
 
 ---
 
-## 5. Agent Roles, Responsibilities & Structured Handoffs (`CrewAI`)
+## 4. Key Features
 
-1. **Agent 1 — Content Analyst Agent (`Role: Course Content Analyst`)**
-   - Reads the syllabus and retrieved RAG chunks (`retrieve_evidence`).
-   - Builds `topic_outline`, `learning_objectives`, `notes` (with `step_by_step` explanations and `examples`), `key_terms`, `coverage_gaps`, and `evidence[]`.
-   - Never invents facts, page numbers, or section names.
-2. **Agent 2 — Quiz Creator Agent (`Role: Assessment and Quiz Designer`)**
-   - Receives the Content Analyst's structured output and retrieved passages.
-   - Generates unambiguous questions (`questions[]`), plausible MCQ distractors (`options[]`), `correct_answer`, grounded `explanation`, `evidence_ids[]`, and `citation_list[]`.
-3. **Agent 3 — Accuracy Reviewer Agent (`Role: Evidence and Assessment Quality Reviewer`)**
-   - Independently inspects every note and quiz question against retrieved chunks and the A2A Specialist report.
-   - Returns `review_status` (`passed`, `needs_revision`, or `human_review_required`), `verified_items[]`, `unsupported_items[]`, `contradictions[]`, and `corrections[]`.
+### Faculty & Teacher Experience
+- **Upload & Index Course Materials**: Upload PDF, DOCX, TXT, or Markdown files or create structured lecture notes directly. Rejects empty, corrupted, or scanned image-only PDFs without extractable text.
+- **Configurable Quiz & Study Package Generator**: Select subject, uploaded documents, question count, difficulty level (`Easy`, `Medium`, `Hard`, `Mixed`), question types, and custom faculty instructions.
+- **AI Review & Approval Console**: View generated questions, correct answers, cited explanations, Accuracy Reviewer findings, and cross-document contradiction alerts. Approve, reject, regenerate, or edit questions inline.
+- **AI Transparency & Processing Center**: Inspect all 7 workflow stages—Document Ingestion, Content Analysis, Knowledge Retrieval, Quiz Generation, Accuracy Verification, A2A Evidence Validation, and Human Approval—backed by real SQLite per-agent execution logs.
+- **Approved Question Bank**: Search and filter all faculty-approved questions by difficulty, topic, or citation tag.
+- **Student Performance Analytics**: Track real student quiz submissions, completion counts, average scores, and historical attempt breakdowns.
 
----
-
-## 6. How LangGraph Controls Routing & Shared State
-The LangGraph workflow (`StudyState`) executes 12 nodes:
-`validate_request` → `retrieve_evidence` → `content_analyst` → `a2a_specialist_review` → `quiz_creator` → `accuracy_reviewer` → `route_after_review` → (`revise_content_or_quiz` up to 2 times) → `await_teacher_approval` → `finalize_approved_package` → `notify_n8n_or_email` → `complete_or_escalate`.
+### Student Learning Experience
+- **Subject Explorer & Approved Study Materials**: Access only faculty-approved study guides featuring learning objectives, step-by-step procedures, worked examples, and key terminology glossaries with inline `[Source: filename, page/section]` citations.
+- **Grounded Socratic Concept Tutor**: Ask concept questions answered strictly from indexed course chunks with verifiable citations.
+- **Interactive Practice Quizzes**: Attempt approved quizzes with question navigation palettes; answers and explanations remain hidden until submission.
+- **Detailed Results & Learning Progress**: Review graded attempts with question-by-question feedback, source references, score progression charts, and AI-generated spaced-repetition study schedules (`Day 1 → Day 3 → Day 7`).
 
 ---
 
-## 7. How the Separate-Process A2A Specialist Runs
-The **Course Evidence Specialist** runs as an independent process on `http://127.0.0.1:9000`:
-- **Discovery**: `GET http://127.0.0.1:9000/.well-known/agent.json` returns the A2A-1.0 Agent Card and its OS `pid`.
-- **Task Request**: `POST http://127.0.0.1:9000/a2a/tasks/send` accepts a JSON-RPC 2.0 `tasks/send` payload and returns an `evidence_assessment` artifact verifying topic support, detecting cross-document contradictions, and reporting its distinct `specialist_pid`.
+## 5. System Architecture
 
----
-
-## 8. How RAG Ingestion, Chunking, Retrieval & Citations Work
-- **Extraction**: Preserves PDF `page_number` (`[Source: filename.pdf, page 4]`) and Markdown/DOCX `section_title` (`[Source: filename.docx, section: Unit 2 — Regular Expressions]`).
-- **Retrieval & Threshold**: Every generation request queries the vector store with `SIMILARITY_THRESHOLD=0.35`. If 0 passages meet the threshold, generation halts and returns:
-  > *"I could not find enough supporting information in the uploaded course documents to answer this reliably. Please upload the relevant notes or ask your teacher to review this topic."*
-
----
-
-## 9. How n8n Triggers the App & How Teacher Approval Gates Final Email
-- Import `n8n/workflows/study_material_approval_workflow.json` into n8n.
-- The backend endpoint `POST /api/automation/n8n/approved-result` checks SQLite `teacher_decision`. If `teacher_decision !== "approved"`, the backend returns `HTTP 403` with `status: "blocked_unapproved"`.
-- When approved, the email is dispatched and recorded with `status: "sent"`. Only after confirming receipt in the test inbox does `POST /api/automation/email/{job_id}/verify-receipt` transition the status to `received_verified`.
-
----
-
-## 10. Repository Folder Structure
 ```text
-├── app/                          # Python FastAPI + CrewAI + LangGraph + ChromaDB + Streamlit
-│   ├── main.py
-│   ├── config.py
-│   ├── agents/crew.py
-│   ├── workflow/graph.py
-│   ├── rag/pipeline.py
-│   ├── models/schemas.py
-│   └── ui/streamlit_app.py
-├── specialist_service/           # Separate-Process A2A Course Evidence Specialist (Port 9000)
-│   ├── server.py                 # Python FastAPI A2A server
-│   ├── a2a_server.ts             # Node/TS A2A server spawned in live container
-│   └── README.md
-├── src/                          # Full-Stack Live Preview Studio (Port 3000)
-│   ├── App.tsx                   # 5-Tab Academic UI
-│   └── server/
-│       ├── db.ts                 # SQLite WAL persistence
-│       ├── rag.ts                # RAG ingestion, embeddings, Chroma sync & citations
-│       ├── a2a_client.ts         # A2A JSON-RPC 2.0 client
-│       └── workflow.ts           # CrewAI 3-agent handoffs & LangGraph state machine
-├── sample_documents/             # Reproducible Demo Documents
-│   ├── syllabus/CS304_Theory_of_Computation_Syllabus.md
-│   ├── course_notes/Unit2_Regular_Expressions_Notes.md
-│   └── conflict_demo/            # Fictional Policy Version A vs Version B
-├── n8n/
-│   ├── workflows/study_material_approval_workflow.json
-│   └── README.md
-├── tests/
-│   ├── run_all_tests.ts          # Automated end-to-end test runner
-│   └── test_all.py               # Python pytest suite
-├── docs/
-│   ├── architecture.md
-│   ├── workflow.mmd
-│   └── demo_script.md
-├── scripts/
-│   ├── setup_windows.ps1
-│   ├── run_all_windows.ps1
-│   ├── setup_unix.sh
-│   └── run_all_unix.sh
-├── Dockerfile
-├── docker-compose.yml
-├── requirements.txt
-└── .env.example
++-----------------------------------------------------------------------------------+
+|                         VYUHA-AI Web Application (React + Tailwind)               |
+|   [Public Landing Page]  |  [Demo Role Auth]  |  [Teacher Portal]  |  [Student]   |
++-----------------------------------------+-----------------------------------------+
+                                          | REST API (/api/*)
+                                          v
++-----------------------------------------------------------------------------------+
+|                 Main Orchestration Server (Port 3000 / FastAPI Port 8000)         |
+|                                                                                   |
+|   1. Document Ingestion & RAG Pipeline (ChromaDB + Page/Section Metadata)         |
+|   2. LangGraph 12-Node State Machine (StudyState + Bounded Self-Correction Loop)  |
+|   3. CrewAI Multi-Agent System:                                                   |
+|      - Agent 1: Content Analyst Agent                                             |
+|      - Agent 2: Quiz Creator Agent                                                |
+|      - Agent 3: Accuracy Reviewer Agent                                           |
+|      - Agent 4: Study Planner & Spaced-Repetition Agent                           |
+|   4. Authoritative Teacher Approval Gate & n8n Webhook Automation                 |
++--------------------+-----------------------------------------+--------------------+
+                     | JSON-RPC 2.0 (HTTP Port 9000)           | SQLite WAL & Chroma
+                     v                                         v
++-----------------------------------------+   +-------------------------------------+
+| Separate-Process A2A Specialist Service |   | Persistent Storage Layer (./data/)  |
+| - /.well-known/agent.json               |   | - SQLite WAL (./data/app.db)        |
+| - POST /a2a/tasks/send                  |   |   (documents, chunks, jobs,         |
+| - Cross-Document Contradiction Auditor  |   |    agent_logs, quiz_attempts, n8n)  |
+| - Independent OS Process (Distinct PID) |   | - ChromaDB Vector Store (./data/chroma)|
++-----------------------------------------+   +-------------------------------------+
 ```
+
+See [`docs/architecture.md`](docs/architecture.md) and [`docs/workflow.mmd`](docs/workflow.mmd) for the complete Mermaid workflow diagram.
 
 ---
 
-## 11. Prerequisites & Installation Steps
+## 6. AI Agent Architecture
 
-### Option A: Windows PowerShell (Python FastAPI + Separate A2A + Streamlit)
-```powershell
-# 1. Setup virtual environment, dependencies, and .env
-.\scripts\setup_windows.ps1
+| Agent / Service | Role | Core Responsibility & Output Schema |
+| :--- | :--- | :--- |
+| **Content Analyst Agent** (`CrewAI Agent 1`) | `Course Content Analyst` | Synthesizes `topic_overview`, `learning_objectives`, `topic_outline`, `notes` (with `step_by_step` and `examples`), and `key_terms`. Every item maps to valid `evidence_ids` and exact `citation_tags`. |
+| **Course Evidence Specialist** (`Separate-Process A2A`) | `Inter-Process Evidence Auditor` | Runs in a dedicated OS process on port `9000`. Evaluates topic coverage confidence, verifies chunk citations, and detects cross-document policy or factual contradictions. |
+| **Quiz Creator Agent** (`CrewAI Agent 2`) | `Assessment and Quiz Designer` | Generates calibrated assessment items (`questions[]`) with plausible MCQ distractors, `correct_answer`, grounded `explanation`, `evidence_ids[]`, and `citation_list[]`. |
+| **Accuracy Reviewer Agent** (`CrewAI Agent 3`) | `Evidence & Quality Reviewer` | Audits every note and quiz question against retrieved chunks. Outputs `passed`, `needs_revision` (triggering automatic LangGraph revision up to 2 times), or `human_review_required`. |
+| **Study Planner Agent** (`CrewAI Agent 4`) | `Spaced-Repetition Coach` | Builds a 3-phase spaced-repetition schedule (`Day 1`, `Day 3`, `Day 7`) and active-recall flashcards grounded in retrieved course chunks. |
 
-# 2. Optional: Pull local Ollama model if using local LLM
-ollama pull llama3.1
+---
 
-# 3. Start Separate-Process A2A Specialist (Port 9000), FastAPI (Port 8000), and Streamlit (Port 8501)
-.\scripts\run_all_windows.ps1
+## 7. Technology Stack
+
+- **Frontend**: React 19, TypeScript, Tailwind CSS v4 (Light & Dark Mode), Lucide Icons
+- **Backend & Orchestration**: Node.js + Express (`server.ts`) & Python FastAPI (`app/main.py`)
+- **Multi-Agent Framework**: CrewAI (`app/agents/crew.py` & `src/server/workflow.ts`)
+- **Workflow State Machine**: LangGraph (`app/workflow/graph.py` & `src/server/workflow.ts`)
+- **Inter-Agent Protocol**: A2A-1.0 JSON-RPC 2.0 Separate-Process Specialist (`specialist_service/`)
+- **Vector RAG & Embeddings**: ChromaDB Persistent Collection (`./data/chroma`), SentenceTransformers (`all-MiniLM-L6-v2`)
+- **LLM Support**: Server-side Gemini SDK (`@google/genai`) with deterministic local RAG fallback (`Ollama / llama3.1`)
+- **Database**: SQLite with WAL mode (`./data/app.db`)
+- **Workflow Automation**: n8n importable workflow (`n8n/workflows/study_material_approval_workflow.json`) + SMTP / Local Spool Email Gate
+
+---
+
+## 8. Installation Instructions
+
+### Prerequisites
+- **Node.js** v20+ and `npm`
+- **Python** 3.11+ (optional, if running the standalone Python FastAPI + Streamlit stack)
+
+### Quick Start (Full-Stack Web Platform + Separate-Process A2A Server)
+
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Configure environment variables
+cp .env.example .env
+
+# 3. Start the Full-Stack Platform (Port 3000) and Separate-Process A2A Specialist (Port 9000)
+npm run dev
 ```
 
-### Option B: Linux / macOS (Python or Full-Stack Node Runtime)
+Open `http://localhost:3000` in your browser.
+
+### Alternative: Python Multi-Process Runtime / Docker Compose
+
 ```bash
-# Python Multi-Process Stack
+# Linux / macOS Python Stack
 chmod +x scripts/setup_unix.sh scripts/run_all_unix.sh
 ./scripts/setup_unix.sh
 ./scripts/run_all_unix.sh
 
-# Full-Stack Web Preview & Separate-Process A2A Server (Port 3000 + Port 9000)
-npm install
-npm run dev
-```
+# Windows PowerShell
+.\scripts\setup_windows.ps1
+.\scripts\run_all_windows.ps1
 
-### Option C: Docker Compose (Multi-Container Deployment)
-```bash
+# Docker Compose
 docker compose up --build
 ```
-- Main API: `http://127.0.0.1:8000` (`http://127.0.0.1:8000/docs`)
-- Separate A2A Specialist Service: `http://127.0.0.1:9000` (`http://127.0.0.1:9000/.well-known/agent.json`)
-- Streamlit UI: `http://127.0.0.1:8501`
 
 ---
 
-## 12. Running Automated Tests
+## 9. Environment Configuration
+
+All configuration variables are documented in `.env.example`:
+
+| Variable | Default Value | Description |
+| :--- | :--- | :--- |
+| `GEMINI_API_KEY` | *(Optional)* | Server-side Gemini API key. Falls back to deterministic RAG extraction if omitted. |
+| `A2A_SPECIALIST_PORT` | `9000` | Port for the separate-process Course Evidence Specialist service. |
+| `SIMILARITY_THRESHOLD` | `0.35` | Minimum cosine similarity required to retrieve a document chunk. |
+| `TEACHER_REVIEW_PIN` | `teacher2026` | PIN required to authorize faculty approval, edits, or rejection. |
+| `N8N_WEBHOOK_SECRET` | `n8n-demo-secret-2026` | Shared secret validating `X-N8N-Webhook-Secret` on n8n webhook endpoints. |
+| `SMTP_HOST` / `SMTP_PORT` | *(Optional)* | Live SMTP configuration; defaults to local test spool with `sent` vs `received_verified` tracking. |
+
+---
+
+## 10. API Documentation
+
+| Method & Endpoint | Description |
+| :--- | :--- |
+| `GET /api/health` | Returns main application PID, document count, chunk count, and job count. |
+| `GET /api/health/services` | Comprehensive health check across Main Backend, Separate A2A Process (Port 9000), ChromaDB RAG, n8n, and Email service. |
+| `GET /api/documents` | Lists all uploaded documents and their extracted page/section chunks. |
+| `POST /api/documents/upload` | Uploads and indexes a `PDF`, `DOCX`, `TXT`, or `MD` file (or raw text payload) into ChromaDB. |
+| `POST /api/documents/:id/index` | Re-indexes a document by ID. |
+| `DELETE /api/documents/:id` | Deletes a document and its vector chunks. |
+| `POST /api/study/generate` | Executes the 12-node LangGraph & CrewAI study package and quiz generation workflow. |
+| `GET /api/study/jobs` | Lists all study generation jobs and their LangGraph states. |
+| `GET /api/study/jobs/:job_id/agents` | Returns real per-agent execution audit logs from SQLite (`agent_logs`). |
+| `POST /api/study/jobs/:job_id/teacher-decision` | Submits a PIN-verified teacher decision (`approved`, `rejected`, or `revised`). |
+| `GET /api/teacher/analytics` | Aggregates real document, job, approved question bank, and student quiz attempt metrics. |
+| `GET /api/student/approved-packages` | Returns strictly teacher-approved packages for the Student Dashboard. |
+| `POST /api/student/quiz-attempts` | Grades and persists a student quiz submission in SQLite (`quiz_attempts`). |
+| `GET /api/student/quiz-attempts` | Lists historical quiz attempts and scores. |
+| `POST /api/study/ask` | Grounded Socratic Concept Tutor endpoint backed by RAG citations. |
+| `POST /api/automation/n8n/approved-result` | Authoritative backend gate for n8n email delivery (`HTTP 403` if unapproved). |
+
+---
+
+## 11. Demo Credentials
+
+The platform includes a structured role-based demo authentication system on the Login screen:
+
+| Workspace Role | Demo Email | Demo Password | Additional Authorization |
+| :--- | :--- | :--- | :--- |
+| **Teacher / Faculty** | `teacher@vyuha.ai` | `Teacher@123` | Approval Gate PIN: `teacher2026` |
+| **College Student** | `student@vyuha.ai` | `Student@123` | Accesses approved modules & practice quizzes |
+
+*Note: Demo login credentials are provided for interactive product evaluation and role routing.*
+
+---
+
+## 12. Screenshots & Product Walkthrough
+
+1. **Public SaaS Landing Page**: Explains the academic trust gap, 8 core platform capabilities, 8-stage workflow, and 6-layer multi-agent architecture with Light/Dark theme support.
+2. **Teacher Dashboard & AI Review Console**: Enables PDF/document ingestion, configurable quiz generation, inline question editing, contradiction inspection, PIN-gated approval, and student analytics.
+3. **AI Transparency & Processing Center**: Visualizes all 7 processing stages with live agent logs, execution durations, retry counts, and verified source citations.
+4. **Student Learning & Practice Studio**: Provides citation-backed study notes, a Grounded Concept Tutor, interactive practice quizzes, graded explanations, and spaced-repetition progress tracking.
+
+---
+
+## 13. Running Automated Verification Tests
+
+Run the automated end-to-end test suite verifying RAG metadata extraction, separate-process A2A communication, CrewAI handoffs, LangGraph self-correction loops, contradiction escalation, zero-evidence guards, and teacher approval gates:
+
 ```bash
-# Run full end-to-end RAG, CrewAI, LangGraph, Separate-Process A2A, and Approval Gate tests
 npx tsx tests/run_all_tests.ts
-
-# Run Python pytest suite
-pytest tests/test_all.py
 ```
 
 ---
 
-## 13. Demo Scenarios & Expected Outcomes
-All 6 mandatory demo scenarios can be executed with a single click from the **Dashboard** tab:
-1. **Demo 1 (Normal Supported Request)**: Retrieves CS304 Unit 2 chunks, generates cited notes and 5 MCQs, verifies via separate-process A2A specialist on port 9000, passes Accuracy Reviewer, and queues at `awaiting_teacher_approval`.
-2. **Demo 2 (Unsupported Quiz Question Corrected)**: Quiz Creator initially drafts `Q3` with an unverified external claim; Accuracy Reviewer returns `needs_revision` for `Q3`; LangGraph increments `revision_count` to `1`; Quiz Creator replaces `Q3` with a verified question citing `Unit2_Regular_Expressions_Notes.md`; Accuracy Reviewer marks `passed`.
-3. **Demo 3 (Contradictory Documents)**: Retrieves `Fictional_Course_Policy_Version_A.md` and `Fictional_Course_Policy_Version_B.md`; A2A Specialist and Reviewer flag the conflict; workflow escalates to `escalated_contradiction` and displays both citations side-by-side.
-4. **Demo 4 (Missing Evidence)**: Queries the absent internal assessment grace-mark policy; RAG returns 0 chunks above threshold `0.35`; system refuses to fabricate an answer and escalates to `escalated_missing_evidence`.
-5. **Demo 5 (Teacher Rejection or Revision)**: Teacher edits notes or rejects with a comment; backend sets `email_status: "blocked_unapproved"` and prevents n8n from emailing.
-6. **Demo 6 (A2A Service Unavailable)**: Disables or stops the port 9000 specialist process; workflow logs the A2A timeout honestly and escalates to `escalated_a2a_unavailable`.
+## 14. Security Considerations
+
+- **Server-Side Secret Isolation**: All API keys (`GEMINI_API_KEY`), SMTP credentials, and webhook secrets remain strictly in server-side environment variables and are never exposed to the browser bundle.
+- **Upload Validation & Sanitization**: Uploaded filenames are sanitized, file sizes are capped at 15 MB, extensions are restricted to `.pdf`, `.docx`, `.txt`, and `.md`, and binary/corrupted files without extractable text are rejected with `HTTP 422`.
+- **Role & Approval Gate Enforcement**: The student API (`/api/student/approved-packages`) queries strictly for `teacher_decision = 'approved' AND workflow_status = 'approved'`. Unapproved or rejected jobs are blocked at the backend level from student access and n8n email dispatch.
 
 ---
 
-## 14. GitHub Submission Checklist & Exact Push Commands
-- [x] `.env`, API keys, SMTP passwords, SQLite databases, uploads, and Chroma files excluded via `.gitignore`.
-- [x] Safe fictional demo documents included in `sample_documents/`.
-- [x] Importable n8n workflow included in `n8n/workflows/study_material_approval_workflow.json`.
-- [x] Mermaid workflow diagram included in `docs/workflow.mmd`.
+## 15. Future Roadmap
 
-```bash
-git init
-git add .
-git commit -m "feat: complete Assignment 2 Multi-Agent Study Material & Quiz Generator with RAG, LangGraph, CrewAI, Separate-Process A2A, and n8n"
-git branch -M main
-git remote add origin https://github.com/<your-username>/study-material-multi-agent.git
-git push -u origin main
-```
+- **Institutional SSO & OAuth 2.0 / OIDC Integration**: Connect demo role routing to university Google Workspace, Microsoft Entra ID, and SAML 2.0 identity providers.
+- **LMS Gradebook Synchronization**: Direct LTI 1.3 export of approved quizzes and student attempt scores to Canvas, Moodle, and Blackboard.
+- **OCR Pipeline for Scanned Archival PDFs**: Integrate local Tesseract / Vision OCR for handwritten or scanned legacy course documents.
+- **Cohort Item-Response Analytics**: Question-level discrimination index and distractor effectiveness heatmaps across multi-section university cohorts.

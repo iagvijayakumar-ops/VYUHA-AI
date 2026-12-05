@@ -1,29 +1,34 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
-    --washi: #F7F5F0;
-    --ivory: #FDFCF9;
-    --sand: #EFECE6;
-    --stone: #E2DDD5;
-    --sumi: #23211E;
-    --graphite: #5C574F;
-    --pebble: #8A8378;
-    --sage: #5B7065;
-    --clay: #A35D43;
-    --ochre: #A67C37;
-    --rust: #9E4239;
+    --surface-bg: #F8FAFC;
+    --surface-card: #FFFFFF;
+    --border-subtle: #E2E8F0;
+    --text-primary: #0F172A;
+    --text-secondary: #475569;
+    --accent-indigo: #4F46E5;
+  }
+
+  .dark {
+    --surface-bg: #0B0F19;
+    --surface-card: #111827;
+    --border-subtle: #1E293B;
+    --text-primary: #F8FAFC;
+    --text-secondary: #94A3B8;
+    --accent-indigo: #6366F1;
   }
 
   body {
-    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    background-color: var(--washi);
-    color: var(--sumi);
-    line-height: 1.65;
+    font-family: 'Public Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--surface-bg);
+    color: var(--text-primary);
+    line-height: 1.6;
   }
 
-  h1, h2, .font-editorial {
-    font-family: 'Cormorant Garamond', Georgia, serif;
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     text-wrap: balance;
   }
 

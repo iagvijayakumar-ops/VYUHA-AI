@@ -91,6 +91,20 @@ db.exec(`
     payload_json TEXT NOT NULL,
     timestamp TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS quiz_attempts (
+    attempt_id TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL,
+    student_email TEXT NOT NULL,
+    student_name TEXT NOT NULL,
+    course_name TEXT NOT NULL,
+    topic TEXT NOT NULL,
+    score INTEGER NOT NULL,
+    total_questions INTEGER NOT NULL,
+    percentage INTEGER NOT NULL,
+    answers_json TEXT NOT NULL,
+    completed_at TEXT NOT NULL
+  );
 `);
 
 // Lightweight schema migration for existing SQLite databases
@@ -102,6 +116,21 @@ if (!jobColNames.has('study_plan_json')) {
 if (!jobColNames.has('draft_revision_snapshot_json')) {
   db.exec('ALTER TABLE jobs ADD COLUMN draft_revision_snapshot_json TEXT');
 }
+
+export interface QuizAttemptRow {
+  attempt_id: string;
+  job_id: string;
+  student_email: string;
+  student_name: string;
+  course_name: string;
+  topic: string;
+  score: number;
+  total_questions: number;
+  percentage: number;
+  answers_json: string;
+  completed_at: string;
+}
+
 
 export interface DocumentRow {
   document_id: string;
